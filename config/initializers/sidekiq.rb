@@ -102,6 +102,10 @@ end
 Sidekiq.configure_client do |config|
   config.redis = REDIS_CONFIGURATION.sidekiq
 
+  # `config/sidekiq.yml` is only read by Sidekiq server processes, but killing a job from the
+  # Sidekiq web interface trims the dead set using the limit of the web process
+  config[:dead_max_jobs] = 1_000_000
+
   config.client_middleware do |chain|
     chain.add SidekiqUniqueJobs::Middleware::Client
     chain.add Mastodon::WorkerBatchMiddleware

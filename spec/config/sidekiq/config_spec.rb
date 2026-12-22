@@ -16,4 +16,10 @@ RSpec.describe Sidekiq::Config do
         .to_not raise_error, "Sidekiq job '#{name}' references an undefined class: #{class_name}"
     end
   end
+
+  it 'uses the same dead set limit in processes that do not load the configuration file' do
+    expect(Sidekiq.default_configuration[:dead_max_jobs])
+      .to eq(config[:dead_max_jobs])
+      .and eq(1_000_000)
+  end
 end
