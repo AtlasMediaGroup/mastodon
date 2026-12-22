@@ -463,7 +463,7 @@ RSpec.describe Auth::SessionsController do
         before do
           user.generate_sign_in_token
           user.save
-          post :create, params: { user: { sign_in_token_attempt: user.sign_in_token } }, session: { attempt_user_id: user.id }
+          post :create, params: { user: { sign_in_token_attempt: user.sign_in_token } }, session: { attempt_user_id: user.id, attempt_user_updated_at: user.updated_at.to_s }
         end
 
         it 'redirects to home' do
@@ -477,7 +477,7 @@ RSpec.describe Auth::SessionsController do
 
       context 'when using an invalid sign in token' do
         before do
-          post :create, params: { user: { sign_in_token_attempt: 'wrongotp' } }, session: { attempt_user_id: user.id }
+          post :create, params: { user: { sign_in_token_attempt: 'wrongotp' } }, session: { attempt_user_id: user.id, attempt_user_updated_at: user.updated_at.to_s }
         end
 
         it 'shows a login error' do
@@ -489,9 +489,48 @@ RSpec.describe Auth::SessionsController do
         end
       end
 
+      context 'when using an expired sign in token' do
+        before do
+          user.generate_sign_in_token
+          user.update!(sign_in_token_sent_at: 1.hour.ago)
+          post :create, params: { user: { sign_in_token_attempt: user.sign_in_token } }, session: { attempt_user_id: user.id, attempt_user_updated_at: user.updated_at.to_s }
+        end
+
+        it "doesn't log the user in" do
+          expect(controller.current_user).to be_nil
+        end
+      end
+
+      context 'when the user has changed since the attempt was started' do
+        before do
+          user.generate_sign_in_token
+          user.save
+          post :create, params: { user: { sign_in_token_attempt: user.sign_in_token } }, session: { attempt_user_id: user.id, attempt_user_updated_at: 1.day.ago.to_s }
+        end
+
+        it "doesn't log the user in" do
+          expect(controller.current_user).to be_nil
+        end
+      end
+
+      context 'when making too many attempts' do
+        before do
+          user.generate_sign_in_token
+          user.save
+
+          described_class::MAX_2FA_ATTEMPTS_PER_HOUR.times do
+            post :create, params: { user: { sign_in_token_attempt: 'wrongotp' } }, session: { attempt_user_id: user.id, attempt_user_updated_at: user.updated_at.to_s }
+          end
+        end
+
+        it 'shows a rate limit error' do
+          expect(flash[:alert]).to match I18n.t('users.rate_limited')
+        end
+      end
+
       context 'when requesting a new sign in token' do
         subject do
-          post :create, params: { sign_in_token_resend: '', user: { sign_in_token_attempt: '' } }, session: { attempt_user_id: user.id }
+          post :create, params: { sign_in_token_resend: '', user: { sign_in_token_attempt: '' } }, session: { attempt_user_id: user.id, attempt_user_updated_at: user.updated_at.to_s }
         end
 
         before do
